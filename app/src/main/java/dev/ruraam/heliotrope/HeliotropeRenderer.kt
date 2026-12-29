@@ -138,8 +138,8 @@ class HeliotropeRenderer : GLSurfaceView.Renderer {
             val tipY = if (down) cy - h else cy + h
             val dir = if (down) -1f else 1f
             for (i in 0 until sides) {
-                val a0 = (i * 2.0 * PI / sides).toFloat()
-                val a1 = ((i + 1) * 2.0 * PI / sides).toFloat()
+                val a0 = (i * 2.0 * kotlin.math.PI / sides).toFloat()
+                val a1 = ((i + 1) * 2.0 * kotlin.math.PI / sides).toFloat()
                 val x0 = cx + cos(a0) * radius; val z0 = cz + sin(a0) * radius
                 val x1 = cx + cos(a1) * radius; val z1 = cz + sin(a1) * radius
                 if (down) addTri(x0, cy, z0, x1, cy, z1, cx, tipY, cz, r, g, b, a)
