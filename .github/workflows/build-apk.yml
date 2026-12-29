@@ -48,7 +48,7 @@ jobs:
       - name: Upload APK + SHA256
         uses: actions/upload-artifact@v4
         with:
-          name: heliotrope-lot1-apk
+          name: heliotrope-apk
           path: |
             app/build/outputs/apk/release/app-release.apk
             SHA256SUMS

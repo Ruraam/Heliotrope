@@ -39,8 +39,9 @@ class HeliotropeRenderer(val state: GameState) : GLSurfaceView.Renderer {
     private var frames = 0
     private var fpsWindowStart = 0L
 
-    private val eye = Vec3(0f, 11.2f, 9.8f)
-    private val look = Vec3(0f, 0.2f, 0f)
+    // cadrage portrait : île entière visible avec marge (S24+)
+    private val eye = Vec3(0f, 13.8f, 12.8f)
+    private val look = Vec3(0f, -0.7f, 0f)
     private val up = Vec3(0f, 1f, 0f)
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
@@ -101,7 +102,7 @@ class HeliotropeRenderer(val state: GameState) : GLSurfaceView.Renderer {
         GLES20.glUseProgram(program)
 
         val aspect = width.toFloat() / height.toFloat()
-        val proj = Mat4.perspective(42f, aspect, 1f, 110f)
+        val proj = Mat4.perspective(45f, aspect, 1f, 120f)
         val view = Mat4.lookAt(eye, look, up)
         val vp = Mat4.multiply(proj, view)
 
@@ -152,21 +153,46 @@ class HeliotropeRenderer(val state: GameState) : GLSurfaceView.Renderer {
             fun p(px: Float, py: Float, pz: Float) { verts.add(px); verts.add(py); verts.add(pz); verts.add(nx); verts.add(ny); verts.add(nz); verts.add(rr); verts.add(gg); verts.add(bb); verts.add(aa) }
             p(ax, ay, az); p(bx, by, bz); p(cx, cy, cz)
         }
-        fun addDiamond(cx: Float, cy: Float, cz: Float, sx: Float, sy: Float, sz: Float, rr: Float, gg: Float, bb: Float, aa: Float) {
-            val top = floatArrayOf(cx, cy + sy, cz)
-            val bot = floatArrayOf(cx, cy - sy * 0.55f, cz)
-            val n = 6
+        fun rotY(x: Float, z: Float, ang: Float): FloatArray {
+            val ca = cos(ang); val sa = sin(ang)
+            return floatArrayOf(x * ca - z * sa, x * sa + z * ca)
+        }
+        // pétale cristal fin : losange allongé orienté vers l'extérieur
+        fun petal(cx: Float, cy: Float, cz: Float, ang: Float, len: Float, wid: Float, thick: Float, lift: Float, rr: Float, gg: Float, bb: Float, aa: Float) {
+            val dir = rotY(1f, 0f, ang); val side = rotY(0f, 1f, ang)
+            val tipX = cx + dir[0] * len; val tipZ = cz + dir[1] * len; val tipY = cy + lift
+            val baseX = cx + dir[0] * 0.04f; val baseZ = cz + dir[1] * 0.04f; val baseY = cy
+            val lx = cx + dir[0] * len * 0.45f - side[0] * wid; val lz = cz + dir[1] * len * 0.45f - side[1] * wid; val ly = cy + lift * 0.45f
+            val rxp = cx + dir[0] * len * 0.45f + side[0] * wid; val rzp = cz + dir[1] * len * 0.45f + side[1] * wid; val ry = cy + lift * 0.45f
+            val topX = cx + dir[0] * len * 0.45f; val topZ = cz + dir[1] * len * 0.45f; val topY = cy + lift * 0.45f + thick
+            val botX = topX; val botZ = topZ; val botY = cy + lift * 0.45f - thick * 0.6f
+            // face supérieure
+            addTri(baseX, baseY, baseZ, topX, topY, topZ, lx, ly, lz, rr, gg, bb, aa)
+            addTri(baseX, baseY, baseZ, rxp, ry, rzp, topX, topY, topZ, rr, gg, bb, aa)
+            addTri(lx, ly, lz, topX, topY, topZ, tipX, tipY, tipZ, rr, gg, bb, aa)
+            addTri(topX, topY, topZ, rxp, ry, rzp, tipX, tipY, tipZ, rr, gg, bb, aa)
+            // face inférieure
+            addTri(baseX, baseY, baseZ, lx, ly, lz, botX, botY, botZ, rr*0.75f, gg*0.75f, bb*0.75f, aa)
+            addTri(baseX, baseY, baseZ, botX, botY, botZ, rxp, ry, rzp, rr*0.75f, gg*0.75f, bb*0.75f, aa)
+            addTri(lx, ly, lz, tipX, tipY, tipZ, botX, botY, botZ, rr*0.75f, gg*0.75f, bb*0.75f, aa)
+            addTri(botX, botY, botZ, tipX, tipY, tipZ, rxp, ry, rzp, rr*0.75f, gg*0.75f, bb*0.75f, aa)
+        }
+        fun bud(cx: Float, cy: Float, cz: Float, s: Float, rr: Float, gg: Float, bb: Float, aa: Float) {
+            // petit bourgeon cristallin brillant
+            val n = 5
+            val topY = cy + s * 1.2f
+            val botY = cy - s * 0.2f
             for (i in 0 until n) {
                 val a0 = (i * 2.0 * Math.PI / n).toFloat()
                 val a1 = ((i + 1) * 2.0 * Math.PI / n).toFloat()
-                val x0 = cx + cos(a0) * sx; val z0 = cz + sin(a0) * sz
-                val x1 = cx + cos(a1) * sx; val z1 = cz + sin(a1) * sz
-                addTri(top[0], top[1], top[2], x1, cy, z1, x0, cy, z0, rr, gg, bb, aa)
-                addTri(x0, cy, z0, x1, cy, z1, bot[0], bot[1], bot[2], rr, gg, bb, aa)
+                val x0 = cx + cos(a0) * s * 0.45f; val z0 = cz + sin(a0) * s * 0.45f
+                val x1 = cx + cos(a1) * s * 0.45f; val z1 = cz + sin(a1) * s * 0.45f
+                addTri(cx, topY, cz, x1, cy + s*0.2f, z1, x0, cy + s*0.2f, z0, rr, gg, bb, aa)
+                addTri(x0, cy + s*0.2f, z0, x1, cy + s*0.2f, z1, cx, botY, cz, rr*0.7f, gg*0.7f, bb*0.7f, aa)
             }
         }
         fun addStem(cx: Float, cy0: Float, cz: Float, h: Float, rad: Float, rr: Float, gg: Float, bb: Float, aa: Float) {
-            val n = 6
+            val n = 5
             for (i in 0 until n) {
                 val a0 = (i * 2.0 * Math.PI / n).toFloat()
                 val a1 = ((i + 1) * 2.0 * Math.PI / n).toFloat()
@@ -180,41 +206,48 @@ class HeliotropeRenderer(val state: GameState) : GLSurfaceView.Renderer {
         for (f in state.flowers) {
             val fy = islandY(f.x, f.z)
             val bloom = f.grow.coerceIn(0f, 1f)
-            val petalScale = 0.15f + bloom * bloom * 0.52f
-            val stemH = 0.60f + bloom * 0.12f
-            val sway = sin(t * 1.5f + f.id * 1.9f) * 0.05f
-            val cx = f.x + sway * 0.15f
+            val stemH = 0.45f + bloom * 0.22f
+            val sway = sin(t * 1.5f + f.id * 1.9f) * 0.04f
+            val cx = f.x + sway * 0.12f
             val cz = f.z
             val baseCol = colorOf(state.petalCols[f.col])
             val dimCol = colorOf(state.petalDim[f.col])
             val c = mixColorArr(dimCol, baseCol, (bloom * 1.15f + 0.05f).coerceIn(0f, 1f))
+            val glow = mixColorArr(c, floatArrayOf(1f, 0.96f, 0.84f, 1f), 0.35f * bloom)
 
-            // tige
-            addStem(cx, fy, cz, stemH, 0.06f, 0.10f, 0.28f, 0.20f, 1f)
-            // feuilles
-            addDiamond(cx - 0.18f, fy + 0.10f, cz, 0.16f, 0.04f, 0.10f, 0.12f, 0.42f, 0.30f, 1f)
-            addDiamond(cx + 0.18f, fy + 0.12f, cz, 0.16f, 0.04f, 0.10f, 0.12f, 0.42f, 0.30f, 1f)
+            // tige fine
+            addStem(cx, fy, cz, stemH, 0.035f, 0.12f, 0.38f, 0.26f, 1f)
+            // petites feuilles
+            val leafCol = floatArrayOf(0.16f, 0.52f, 0.38f, 1f)
+            petal(cx, fy + stemH * 0.35f, cz, 0.6f + f.id*0.2f, 0.22f + bloom*0.05f, 0.06f, 0.02f, 0.05f, leafCol[0], leafCol[1], leafCol[2], 1f)
+            petal(cx, fy + stemH * 0.35f, cz, 3.7f + f.id*0.2f, 0.20f + bloom*0.05f, 0.055f, 0.02f, 0.04f, leafCol[0], leafCol[1], leafCol[2], 1f)
 
-            // pétales (couronnes facettées)
-            val py = fy + stemH - 0.02f
-            val open = 0.35f + bloom * 0.75f
-            for (ring in 0 until 3) {
-                val n = if (ring == 0) 7 else if (ring == 1) 5 else 4
-                val ringR = (0.34f - ring * 0.09f) * open
-                val ringH = (0.18f + ring * 0.05f) * open
-                val ringY = py + ring * 0.08f * open
-                val angOff = ring * 0.37f + f.id * 0.2f + t * (0.08f + bloom * 0.12f)
-                val rc = mixColorArr(c, floatArrayOf(1f, 0.96f, 0.82f, 1f), ring * 0.10f)
-                for (i in 0 until n) {
-                    val a = angOff + (i * 2.0 * Math.PI / n).toFloat()
-                    val px = cx + cos(a) * ringR
-                    val pz = cz + sin(a) * ringR
-                    addDiamond(px, ringY, pz, 0.14f * petalScale + 0.05f, ringH, 0.10f * petalScale + 0.04f, rc[0], rc[1], rc[2], 1f)
+            val headY = fy + stemH
+            if (bloom < 0.18f) {
+                // bourgeon petit et brillant
+                val bs = 0.12f + bloom * 0.18f
+                bud(cx, headY, cz, bs, dimCol[0]*0.7f + c[0]*0.3f, dimCol[1]*0.7f + c[1]*0.3f, dimCol[2]*0.7f + c[2]*0.3f, 1f)
+            } else {
+                // corolle de cristal (pétales fins lumineux)
+                val open = (bloom - 0.18f) / 0.82f
+                val petalLen = 0.22f + open * 0.34f
+                val petalWid = 0.055f + open * 0.045f
+                val lift = 0.04f + open * 0.10f
+                val n1 = 7
+                for (i in 0 until n1) {
+                    val a = (i * 2.0 * Math.PI / n1).toFloat() + f.id * 0.3f + t * 0.05f
+                    val cc = mixColorArr(c, glow, (i % 2) * 0.25f)
+                    petal(cx, headY + 0.01f, cz, a, petalLen, petalWid, 0.018f, lift, cc[0], cc[1], cc[2], 1f)
                 }
+                val n2 = 5
+                for (i in 0 until n2) {
+                    val a = (i * 2.0 * Math.PI / n2).toFloat() + f.id * 0.3f + 0.35f + t * 0.05f
+                    val cc = mixColorArr(c, floatArrayOf(1f,0.95f,0.88f,1f), 0.45f)
+                    petal(cx, headY + 0.07f, cz, a, petalLen * 0.72f, petalWid * 0.85f, 0.016f, lift * 0.9f, cc[0], cc[1], cc[2], 1f)
+                }
+                // cœur doré lumineux
+                bud(cx, headY + 0.02f, cz, 0.08f + open * 0.05f, 1f, 0.92f, 0.62f, 1f)
             }
-            // coeur lumineux
-            val coreC = mixColorArr(floatArrayOf(0.85f, 0.72f, 0.35f, 1f), floatArrayOf(1f, 0.96f, 0.82f, 1f), bloom)
-            addDiamond(cx, fy + stemH + 0.10f + bloom * 0.12f, cz, 0.12f + bloom * 0.10f, 0.16f + bloom * 0.10f, 0.12f + bloom * 0.10f, coreC[0], coreC[1], coreC[2], 1f)
         }
 
         if (verts.isEmpty()) return
@@ -223,7 +256,7 @@ class HeliotropeRenderer(val state: GameState) : GLSurfaceView.Renderer {
         val fb = bb.asFloatBuffer(); fb.put(arr); fb.position(0)
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, dynamicVbo)
         GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, arr.size * 4, fb, GLES20.GL_DYNAMIC_DRAW)
-        GLES20.glUniform1f(uAmbient, 0.72f)
+        GLES20.glUniform1f(uAmbient, 0.76f)
         val model = Mat4.identity()
         val mvp = Mat4.multiply(vp, model)
         GLES20.glUniformMatrix4fv(uMvp, 1, false, mvp, 0)
@@ -244,35 +277,55 @@ class HeliotropeRenderer(val state: GameState) : GLSurfaceView.Renderer {
             fun p(px: Float, py: Float, pz: Float) { verts.add(px); verts.add(py); verts.add(pz); verts.add(nx); verts.add(ny); verts.add(nz); verts.add(rr); verts.add(gg); verts.add(bb); verts.add(aa) }
             p(ax, ay, az); p(bx, by, bz); p(cx, cy, cz)
         }
-        fun addOct(cx: Float, cy: Float, cz: Float, sx: Float, sy: Float, sz: Float, rr: Float, gg: Float, bb: Float, aa: Float) {
-            val top = floatArrayOf(cx, cy + sy, cz)
-            val bot = floatArrayOf(cx, cy - sy, cz)
+        fun addSphereish(cx: Float, cy: Float, cz: Float, sx: Float, sy: Float, sz: Float, rr: Float, gg: Float, bb: Float, aa: Float) {
+            val n = 8
+            for (i in 0 until n) {
+                val a0 = (i * 2.0 * Math.PI / n).toFloat()
+                val a1 = ((i + 1) * 2.0 * Math.PI / n).toFloat()
+                val x0 = cos(a0) * sx; val z0 = sin(a0) * sz
+                val x1 = cos(a1) * sx; val z1 = sin(a1) * sz
+                // haut
+                addTri(cx, cy + sy, cz, cx + x1, cy + sy*0.15f, cz + z1, cx + x0, cy + sy*0.15f, cz + z0, rr, gg, bb, aa)
+                // milieu bas
+                addTri(cx + x0, cy + sy*0.15f, cz + z0, cx + x1, cy + sy*0.15f, cz + z1, cx + x1*0.75f, cy - sy*0.75f, cz + z1*0.75f, rr*0.85f, gg*0.85f, bb*0.85f, aa)
+                addTri(cx + x0, cy + sy*0.15f, cz + z0, cx + x1*0.75f, cy - sy*0.75f, cz + z1*0.75f, cx + x0*0.75f, cy - sy*0.75f, cz + z0*0.75f, rr*0.85f, gg*0.85f, bb*0.85f, aa)
+                // bas
+                addTri(cx + x0*0.75f, cy - sy*0.75f, cz + z0*0.75f, cx + x1*0.75f, cy - sy*0.75f, cz + z1*0.75f, cx, cy - sy, cz, rr*0.6f, gg*0.6f, bb*0.6f, aa)
+            }
+        }
+        fun addEye(cx: Float, cy: Float, cz: Float, s: Float, rr: Float, gg: Float, bb: Float) {
             val n = 6
             for (i in 0 until n) {
                 val a0 = (i * 2.0 * Math.PI / n).toFloat()
                 val a1 = ((i + 1) * 2.0 * Math.PI / n).toFloat()
-                val x0 = cx + cos(a0) * sx; val z0 = cz + sin(a0) * sz
-                val x1 = cx + cos(a1) * sx; val z1 = cz + sin(a1) * sz
-                addTri(top[0], top[1], top[2], x1, cy, z1, x0, cy, z0, rr, gg, bb, aa)
-                addTri(x0, cy, z0, x1, cy, z1, bot[0], bot[1], bot[2], rr, gg, bb, aa)
+                val x0 = cx + cos(a0) * s; val y0 = cy + sin(a0) * s * 1.1f
+                val x1 = cx + cos(a1) * s; val y1 = cy + sin(a1) * s * 1.1f
+                addTri(cx, cy, cz + 0.02f, x0, y0, cz, x1, y1, cz, rr, gg, bb, 1f)
             }
         }
 
         for (s in state.shadows) {
             val fy = islandY(s.x, s.z)
             val bob = sin(t * 2.4f + s.phase) * 0.07f
-            val cy = fy + 0.84f + bob
+            val cy = fy + 0.82f + bob
             val danger = state.flowers.any { it.id == s.tid && it.grow >= 1f }
-            val bodyCol = if (danger) floatArrayOf(0.28f, 0.08f, 0.20f, 1f) else floatArrayOf(0.11f, 0.07f, 0.24f, 1f)
-            val glow = if (danger) floatArrayOf(1f, 0.42f, 0.68f, 1f) else floatArrayOf(0.72f, 0.45f, 1f, 1f)
-            // corps
-            addOct(s.x, cy, s.z, 0.34f, 0.36f, 0.34f, bodyCol[0], bodyCol[1], bodyCol[2], 1f)
-            // oreilles
-            addOct(s.x - 0.20f, cy + 0.30f, s.z, 0.10f, 0.20f, 0.10f, 0.08f, 0.05f, 0.16f, 1f)
-            addOct(s.x + 0.20f, cy + 0.30f, s.z, 0.10f, 0.20f, 0.10f, 0.08f, 0.05f, 0.16f, 1f)
-            // yeux (émissifs)
-            addOct(s.x - 0.11f, cy + 0.05f, s.z + 0.26f, 0.06f, 0.08f, 0.04f, glow[0], glow[1], glow[2], 1f)
-            addOct(s.x + 0.11f, cy + 0.05f, s.z + 0.26f, 0.06f, 0.08f, 0.04f, glow[0], glow[1], glow[2], 1f)
+            val bodyR = 0.10f; val bodyG = 0.06f; val bodyB = 0.16f
+            val eyeR = if (danger) 1f else 0.78f
+            val eyeG = if (danger) 0.45f else 0.52f
+            val eyeB = if (danger) 0.78f else 1f
+            // corps rond sombre
+            addSphereish(s.x, cy, s.z, 0.36f, 0.34f, 0.36f, bodyR, bodyG, bodyB, 1f)
+            // petites cornes/oreilles courtes (pas animales)
+            addSphereish(s.x - 0.18f, cy + 0.28f, s.z, 0.08f, 0.12f, 0.08f, 0.08f, 0.05f, 0.14f, 1f)
+            addSphereish(s.x + 0.18f, cy + 0.28f, s.z, 0.08f, 0.12f, 0.08f, 0.08f, 0.05f, 0.14f, 1f)
+            // aura violette sombre
+            addSphereish(s.x, cy, s.z, 0.44f, 0.20f, 0.44f, 0.22f, 0.10f, 0.35f, 0.35f)
+            // yeux violets lumineux
+            addEye(s.x - 0.11f, cy + 0.04f, s.z + 0.30f, 0.055f, eyeR, eyeG, eyeB)
+            addEye(s.x + 0.11f, cy + 0.04f, s.z + 0.30f, 0.055f, eyeR, eyeG, eyeB)
+            // pupilles
+            addEye(s.x - 0.11f, cy + 0.04f, s.z + 0.33f, 0.022f, 0.12f, 0.05f, 0.18f)
+            addEye(s.x + 0.11f, cy + 0.04f, s.z + 0.33f, 0.022f, 0.12f, 0.05f, 0.18f)
         }
 
         if (verts.isEmpty()) return
@@ -281,12 +334,17 @@ class HeliotropeRenderer(val state: GameState) : GLSurfaceView.Renderer {
         val fb = bb.asFloatBuffer(); fb.put(arr); fb.position(0)
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, dynamicVbo)
         GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, arr.size * 4, fb, GLES20.GL_DYNAMIC_DRAW)
-        GLES20.glUniform1f(uAmbient, 0.78f)
+        GLES20.glUniform1f(uAmbient, 0.85f)
         val model = Mat4.identity()
         val mvp = Mat4.multiply(vp, model)
         GLES20.glUniformMatrix4fv(uMvp, 1, false, mvp, 0)
         GLES20.glUniformMatrix4fv(uModel, 1, false, model, 0)
+        GLES20.glDisable(GLES20.GL_DEPTH_TEST)
+        GLES20.glEnable(GLES20.GL_BLEND)
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
         drawBuffer(dynamicVbo, arr.size / 10)
+        GLES20.glDisable(GLES20.GL_BLEND)
+        GLES20.glEnable(GLES20.GL_DEPTH_TEST)
         GLES20.glUniform1f(uAmbient, 0.54f)
     }
 
@@ -372,23 +430,33 @@ class HeliotropeRenderer(val state: GameState) : GLSurfaceView.Renderer {
         val dx = bx / bl; val dy = by / bl; val dz = bz / bl
         var pxr = -dz; var pyr = 0f; var pzr = dx
         val pl = sqrt(pxr * pxr + pzr * pzr).coerceAtLeast(0.001f); pxr /= pl; pzr /= pl
-        val wTop = 0.18f; val wBot = 1.05f
+        val wTop = 0.22f; val wBot = 1.35f
         val b0 = floatArrayOf(sun.x - pxr * wTop, sun.y, sun.z - pzr * wTop)
         val b1 = floatArrayOf(sun.x + pxr * wTop, sun.y, sun.z + pzr * wTop)
         val b2 = floatArrayOf(tx + pxr * wBot, ty, tz + pzr * wBot)
         val b3 = floatArrayOf(tx - pxr * wBot, ty, tz - pzr * wBot)
-        val beamA = if (state.mode == "title") 0.10f else (0.06f + 0.18f * state.beamA)
+        val beamA = if (state.mode == "title") 0.10f else (0.07f + 0.22f * state.beamA)
+        // halo extérieur doux
+        val owTop = 0.38f; val owBot = 1.9f
+        val o0 = floatArrayOf(sun.x - pxr * owTop, sun.y, sun.z - pzr * owTop)
+        val o1 = floatArrayOf(sun.x + pxr * owTop, sun.y, sun.z + pzr * owTop)
+        val o2 = floatArrayOf(tx + pxr * owBot, ty, tz + pzr * owBot)
+        val o3 = floatArrayOf(tx - pxr * owBot, ty, tz - pzr * owBot)
+        addTri(o0[0],o0[1],o0[2], o1[0],o1[1],o1[2], o2[0],o2[1],o2[2], 1f,0.86f,0.45f, beamA * 0.35f)
+        addTri(o0[0],o0[1],o0[2], o2[0],o2[1],o2[2], o3[0],o3[1],o3[2], 1f,0.86f,0.45f, beamA * 0.35f)
         addTri(b0[0],b0[1],b0[2], b1[0],b1[1],b1[2], b2[0],b2[1],b2[2], 1f,0.95f,0.72f, beamA)
         addTri(b0[0],b0[1],b0[2], b2[0],b2[1],b2[2], b3[0],b3[1],b3[2], 1f,0.95f,0.72f, beamA)
-        val cwTop = 0.06f; val cwBot = 0.35f
+        val cwTop = 0.07f; val cwBot = 0.42f
         val c0 = floatArrayOf(sun.x - pxr * cwTop, sun.y, sun.z - pzr * cwTop)
         val c1 = floatArrayOf(sun.x + pxr * cwTop, sun.y, sun.z + pzr * cwTop)
         val c2 = floatArrayOf(tx + pxr * cwBot, ty, tz + pzr * cwBot)
         val c3 = floatArrayOf(tx - pxr * cwBot, ty, tz - pzr * cwBot)
-        addTri(c0[0],c0[1],c0[2], c1[0],c1[1],c1[2], c2[0],c2[1],c2[2], 1f,0.98f,0.90f, beamA * 0.9f)
-        addTri(c0[0],c0[1],c0[2], c2[0],c2[1],c2[2], c3[0],c3[1],c3[2], 1f,0.98f,0.90f, beamA * 0.9f)
-        quad(tx, islandY(tx, tz) + 0.06f, tz, 1.2f, 1f, 0.85f, 0.45f, beamA * 0.55f)
-        quad(tx, islandY(tx, tz) + 0.06f, tz, 0.55f, 1f, 0.95f, 0.75f, beamA * 0.45f)
+        addTri(c0[0],c0[1],c0[2], c1[0],c1[1],c1[2], c2[0],c2[1],c2[2], 1f,0.99f,0.92f, beamA * 1.05f)
+        addTri(c0[0],c0[1],c0[2], c2[0],c2[1],c2[2], c3[0],c3[1],c3[2], 1f,0.99f,0.92f, beamA * 1.05f)
+        // impact lumineux au sol
+        quad(tx, islandY(tx, tz) + 0.06f, tz, 1.6f, 1f, 0.82f, 0.42f, beamA * 0.35f)
+        quad(tx, islandY(tx, tz) + 0.06f, tz, 0.95f, 1f, 0.93f, 0.68f, beamA * 0.45f)
+        quad(tx, islandY(tx, tz) + 0.06f, tz, 0.45f, 1f, 0.99f, 0.90f, beamA * 0.35f)
 
         val arr = FloatArray(verts.size) { verts[it] }
         val bb = ByteBuffer.allocateDirect(arr.size * 4).order(ByteOrder.nativeOrder())
